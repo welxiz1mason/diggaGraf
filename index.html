@@ -6,21 +6,31 @@
 <meta name="apple-mobile-web-app-title" content="Свет 4.1">
 <title>Свет 4.1</title>
 <style>
-:root{--bg:#eef1f6;--card:#fff;--ink:#17202e;--on:#f5b800;--off:#303b55;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#10151f;--card:#1a2231;--ink:#eef1f7;--off:#57658a}}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+:root{--bg:#f2f4f9;--card:#fff;--ink:#18213a;--mute:#66708a;--on:#ffc62e;--off:#2b3563;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1122;--card:#181e36;--ink:#eef0fa;--mute:#99a2bf;--off:#4b568f}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 ui-rounded,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 main{max-width:520px;margin:auto;padding:16px}
-section{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px}
-#hero{text-align:center;border-top:8px solid var(--on)}#hero.off{border-color:var(--off)}
-#time{font-size:clamp(44px,15vw,72px);font-weight:800;font-variant-numeric:tabular-nums}
-.bar{position:relative;height:28px;background:var(--on);border-radius:6px;overflow:hidden}
-.bar i{position:absolute;top:0;bottom:0;background:var(--off)}
-small{display:block;opacity:.7}
+#hero{text-align:center;border-radius:28px;padding:32px 16px 24px;margin-bottom:16px;color:#2a1e00;background:radial-gradient(circle at 50% 0,#ffe58a,#ffc62e 70%)}
+#hero.off{color:#eef0fa;background:radial-gradient(circle at 50% 0,#465394,#1b2247 70%)}
+#time{font-size:clamp(52px,17vw,84px);font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+#past{margin-top:12px;font-size:14px;opacity:.8}
+.day{background:var(--card);border-radius:20px;padding:16px;margin-bottom:12px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.head b{font-size:19px}.head span,.sc,small{color:var(--mute)}
+.bar{position:relative;height:34px;background:var(--on);border-radius:10px;overflow:hidden;margin:12px 0 4px}
+.bar i,.bar u,.bar s{position:absolute;top:0;bottom:0}
+.bar i{background:var(--off)}
+.bar u{left:0;background:var(--card);opacity:.55}
+.bar s{width:3px;margin-left:-1px;background:#ff4d5e}
+.sc{display:flex;justify-content:space-between;font-size:12px}
+.chip{display:inline-block;margin:8px 6px 0 0;padding:4px 10px;border-radius:99px;background:var(--bg);font-variant-numeric:tabular-nums}
+.done{opacity:.45}
+small{display:block;padding:0 4px}
 </style>
 </head>
 <body>
 <main>
-<section id="hero"><div id="label">Загружаю график…</div><div id="time">--:--:--</div><div id="sub"></div></section>
+<section id="hero"><div id="label">Загружаю график…</div><div id="time">--:--:--</div><div id="sub"></div><div id="past"></div></section>
 <section id="days"></section>
 <small id="info"></small>
 </main>
@@ -38,8 +48,8 @@ function tick(){
   if(!data){if(failed)$('label').textContent='Не удалось загрузить график';return}
   const now=wall(Date.now()),today=new Date(now).toISOString().slice(0,10),base=Date.parse(today);
   const keys=[today,new Date(base+864e5).toISOString().slice(0,10)],list=[];
-  keys.forEach((k,n)=>(data.days[k]||[]).forEach(([s,e])=>{
-    const a=base+n*864e5+s*6e4,b=base+n*864e5+e*6e4,last=list[list.length-1];
+  [new Date(base-864e5).toISOString().slice(0,10),...keys].forEach((k,i)=>(data.days[k]||[]).forEach(([s,e])=>{
+    const a=base+(i-1)*864e5+s*6e4,b=base+(i-1)*864e5+e*6e4,last=list[list.length-1];
     if(last&&a<=last[1])last[1]=b;else list.push([a,b]);
   }));
   const cur=list.find(p=>p[0]<=now&&now<p[1]),next=list.find(p=>p[0]>now);
@@ -54,10 +64,15 @@ function tick(){
     $('time').textContent='--:--:--';$('sub').textContent='';
     $('label').textContent=data.days[today]?'Новых отключений в графике нет':'Графика на сегодня пока нет';
   }
+  const prev=list.filter(p=>p[1]<=now).pop(),since=cur?cur[0]:prev&&prev[1];
+  const dur=m=>(m>=60?(m/60|0)+' ч ':'')+m%60+' мин';
+  $('past').textContent=since&&data.days[today]?(cur?'Без света уже ':'Со светом уже ')+dur((now-since)/6e4|0)+' (по графику)':'';
+  const min=(now-base)/6e4;
   $('days').innerHTML=keys.map((k,n)=>{
     const l=data.days[k],name=n?'Завтра':'Сегодня';
-    if(!l)return '<p>'+name+': графика пока нет</p>';
-    return '<p>'+name+': '+(l.length?l.map(p=>hm(p[0])+'–'+hm(p[1])).join(', '):'без отключений')+'</p><div class="bar">'+l.map(p=>'<i style="left:'+p[0]/14.4+'%;width:'+(p[1]-p[0])/14.4+'%"></i>').join('')+'</div>';
+    if(!l)return '<div class="day"><div class="head"><b>'+name+'</b><span>графика пока нет</span></div></div>';
+    const total=l.reduce((t,[s,e])=>t+e-s,0);
+    return '<div class="day"><div class="head"><b>'+name+'</b><span>без света '+(total?dur(total):'0 ч')+'</span></div><div class="bar">'+l.map(([s,e])=>'<i style="left:'+s/14.4+'%;width:'+(e-s)/14.4+'%"></i>').join('')+(n?'':'<u style="width:'+min/14.4+'%"></u><s style="left:'+min/14.4+'%"></s>')+'</div><div class="sc"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>'+l.map(([s,e])=>'<span class="chip'+(!n&&e<=min?' done':'')+'">'+hm(s)+'–'+hm(e)+'</span>').join('')+'</div>';
   }).join('');
   const a=data.actual,age=(Date.now()-Date.parse(data.updated))/6e4|0;
   $('info').textContent=(data.emergency?'⚠️ Экстренные отключения: график может не действовать. ':'')+(a?'Последняя отметка бота: свет '+(a.on?'появился':'пропал')+' ('+fmt.format(Date.parse(a.at)).slice(5,16)+'). ':'')+'Данные обновлены '+age+' мин назад.'+(failed||age>60?' Они могли устареть, проверьте канал.':'');
