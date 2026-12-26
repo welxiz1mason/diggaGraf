@@ -1,0 +1,29 @@
+name: update
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: pip install beautifulsoup4==4.12.3
+      - run: python3 scrape.py
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+      - run: cp index.html public/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
