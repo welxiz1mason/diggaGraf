@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Свет 4.1">
+<title>Свет 4.1</title>
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#17202e;--on:#f5b800;--off:#303b55;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#10151f;--card:#1a2231;--ink:#eef1f7;--off:#57658a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:520px;margin:auto;padding:16px}
+section{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px}
+#hero{text-align:center;border-top:8px solid var(--on)}#hero.off{border-color:var(--off)}
+#time{font-size:clamp(44px,15vw,72px);font-weight:800;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:28px;background:var(--on);border-radius:6px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;background:var(--off)}
+small{display:block;opacity:.7}
+</style>
+</head>
+<body>
+<main>
+<section id="hero"><div id="label">Загружаю график…</div><div id="time">--:--:--</div><div id="sub"></div></section>
+<section id="days"></section>
+<small id="info"></small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let data=null,failed=false;
+const fmt=new Intl.DateTimeFormat('sv',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'medium'});
+const wall=t=>Date.parse(fmt.format(t).replace(' ','T')+'Z');
+const hm=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+async function load(){
+  try{const r=await fetch('data.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;data=await r.json();failed=false}catch(e){failed=true}
+  tick();
+}
+function tick(){
+  if(!data){if(failed)$('label').textContent='Не удалось загрузить график';return}
+  const now=wall(Date.now()),today=new Date(now).toISOString().slice(0,10),base=Date.parse(today);
+  const keys=[today,new Date(base+864e5).toISOString().slice(0,10)],list=[];
+  keys.forEach((k,n)=>(data.days[k]||[]).forEach(([s,e])=>{
+    const a=base+n*864e5+s*6e4,b=base+n*864e5+e*6e4,last=list[list.length-1];
+    if(last&&a<=last[1])last[1]=b;else list.push([a,b]);
+  }));
+  const cur=list.find(p=>p[0]<=now&&now<p[1]),next=list.find(p=>p[0]>now);
+  const target=data.days[today]?(cur?cur[1]:next&&next[0]):null;
+  $('hero').className=cur?'off':'';
+  if(target){
+    const s=Math.ceil((target-now)/1000);
+    $('time').textContent=[s/3600|0,(s/60|0)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':');
+    $('label').textContent=cur?'По графику света нет. Включат через':'По графику свет есть. Отключат через';
+    $('sub').textContent='в '+new Date(target).toISOString().slice(11,16);
+  }else{
+    $('time').textContent='--:--:--';$('sub').textContent='';
+    $('label').textContent=data.days[today]?'Новых отключений в графике нет':'Графика на сегодня пока нет';
+  }
+  $('days').innerHTML=keys.map((k,n)=>{
+    const l=data.days[k],name=n?'Завтра':'Сегодня';
+    if(!l)return '<p>'+name+': графика пока нет</p>';
+    return '<p>'+name+': '+(l.length?l.map(p=>hm(p[0])+'–'+hm(p[1])).join(', '):'без отключений')+'</p><div class="bar">'+l.map(p=>'<i style="left:'+p[0]/14.4+'%;width:'+(p[1]-p[0])/14.4+'%"></i>').join('')+'</div>';
+  }).join('');
+  const a=data.actual,age=(Date.now()-Date.parse(data.updated))/6e4|0;
+  $('info').textContent=(data.emergency?'⚠️ Экстренные отключения: график может не действовать. ':'')+(a?'Последняя отметка бота: свет '+(a.on?'появился':'пропал')+' ('+fmt.format(Date.parse(a.at)).slice(5,16)+'). ':'')+'Данные обновлены '+age+' мин назад.'+(failed||age>60?' Они могли устареть, проверьте канал.':'');
+}
+load();setInterval(tick,1000);setInterval(load,3e5);
+document.addEventListener('visibilitychange',()=>document.hidden||load());
+</script>
+</body>
+</html>
